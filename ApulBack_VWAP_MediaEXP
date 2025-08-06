@@ -1,0 +1,97 @@
+var
+  hpv, lpv, lpc, mAtr, Atr, hpc, Stop: Float;
+  SinalC, SinalV, SinalSC, SinalSV: Boolean;
+  CandleAlta, CandleBaixa: Boolean;
+  MediaCurta, MediaLonga, MME17: Float;
+  EntradaCompraValida, EntradaVendaValida: Boolean;
+  UltimaOperacao: Integer;
+
+// =====================
+// FUNÇÃO: ZONAS PROIBIDAS DE OPERAÇÃO
+// =====================
+function EmZonaRestrita(preco: real): boolean;
+begin
+  result := ((preco >= 130608) and (preco <= 130875)) or
+            ((preco >= 131265) and (preco <= 131532)) or
+            ((preco >= 131925) and (preco <= 132192)) or
+            ((preco >= 132589) and (preco <= 132855)) or
+            ((preco >= 133256) and (preco <= 133522)) or
+            ((preco >= 133926) and (preco <= 134193)) or
+            ((preco >= 134600) and (preco <= 134866));
+end;
+
+inicio
+
+  // =====================
+  // CÁLCULOS BÁSICOS
+  // =====================
+  hpc := Highest(High, 20);
+  lpc := Lowest(Low, 10);
+
+  hpv := Highest(High, 10);
+  lpv := Lowest(Low, 20);
+
+  atr := AvgTrueRange(14, 0);
+  mAtr := Media(14, atr);
+  if mAtr = 0 then mAtr := 100;  // Valor mínimo de segurança para o Stop
+
+  MediaCurta := Media(Close, 9);
+  MediaLonga := Media(Close, 21);
+
+  // Média Móvel Exponencial de 17 períodos
+  MME17 := MediaExp(Close, 17);
+
+  CandleAlta  := Close > Open;
+  CandleBaixa := Close < Open;
+
+  // =====================
+  // SINAIS DE ENTRADA
+  // =====================
+  SinalC  := Close > hpc[1];
+  SinalSC := Close < lpc[1];
+
+  SinalV  := Close < lpv[1];
+  SinalSV := Close > hpv[1];
+
+  EntradaCompraValida := SinalC and CandleAlta and (MediaCurta >= MediaLonga) and (Close > MME17);
+  EntradaVendaValida  := SinalV and CandleBaixa and (MediaCurta <= MediaLonga) and (Close < MME17);
+
+  // =====================
+  // GERENCIAMENTO DE POSIÇÕES
+  // =====================
+  if IsBought then
+  begin
+    if SinalSC then ClosePosition;
+    SellToCoverStop(BuyPrice - mAtr * 2, BuyPrice - mAtr * 2 - 500);
+  end;
+
+  if IsSold then
+  begin
+    if SinalSV then ClosePosition;
+    BuyToCoverStop(SellPrice + mAtr * 2, SellPrice + mAtr * 2 + 500);
+  end;
+
+  // =====================
+  // CONTROLE DE ENTRADA
+  // =====================
+  if UltimaOperacao = 0 then
+    UltimaOperacao := -10;
+
+  if not HasPosition and (CurrentBar > UltimaOperacao + 3) then
+  begin
+    Stop := mAtr * 2;
+
+    if EntradaCompraValida and (not EmZonaRestrita(Close)) then
+    begin
+      BuyAtMarket;
+      UltimaOperacao := CurrentBar;
+    end;
+
+    if EntradaVendaValida and (not EmZonaRestrita(Close)) then
+    begin
+      SellShortAtMarket;
+      UltimaOperacao := CurrentBar;
+    end;
+  end;
+
+fim;
